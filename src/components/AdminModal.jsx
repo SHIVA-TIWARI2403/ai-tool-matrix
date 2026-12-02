@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  X, 
-  Users, 
-  Mail, 
-  FileText, 
-  RefreshCw, 
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  X,
+  Users,
+  Mail,
+  FileText,
+  RefreshCw,
   ExternalLink,
   ShieldCheck,
   Database,
@@ -18,40 +18,36 @@ import {
   Search,
   PlusCircle,
   BarChart3,
-  Sparkles,
   Layers,
   Send,
   Copy,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
-import { 
-  fetchSubscribers, 
-  fetchSubmissions,
+import {
+  adminVerifyPasscode,
+  fetchAdminDashboardData,
   updateSubmissionStatus,
   deleteSubmission,
   deleteSubscriber,
-  addDirectApprovedTool
+  addDirectApprovedTool,
+  getStoredAdminToken,
+  setStoredAdminToken,
 } from '../lib/supabase';
 
-const ADMIN_MASTER_PASSCODE = 'KHUSHIEE2403';
-
-export default function AdminModal({ 
-  isOpen, 
+export default function AdminModal({
+  isOpen,
   onClose,
   categories = [],
   tools = [],
-  onAddTool
+  onSyncDirectory,
 }) {
-  // Password protection state
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    try {
-      return sessionStorage.getItem('toolmatrix_admin_auth') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Server-verified HMAC session token state
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    Boolean(getStoredAdminToken()),
+  );
   const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
 
   // Dashboard Data State
@@ -64,7 +60,7 @@ export default function AdminModal({
 
   // Filters & Search
   const [subscribersSearch, setSubscribersSearch] = useState('');
-  const [submissionFilter, setSubmissionFilter] = useState('all'); // all, pending, approved, rejected
+  const [submissionFilter, setSubmissionFilter] = useState('all');
   const [submissionsSearch, setSubmissionsSearch] = useState('');
   const [copiedText, setCopiedText] = useState('');
 
@@ -77,105 +73,86 @@ export default function AdminModal({
     freeTierDetails: 'Free credits on signup',
     websiteUrl: 'https://',
     tagline: '',
-    creatorEmail: 'admin@toolmatrix.ai'
+    creatorEmail: 'admin@toolmatrix.ai',
   });
   const [fastAddSuccess, setFastAddSuccess] = useState(false);
 
-  // Load Supabase Database Records
-  const loadData = async () => {
+  const showNotification = useCallback((msg) => {
+    setNotification(msg);
+    setTimeout(() => setNotification(''), 3000);
+  }, []);
+
+  const handleLock = useCallback((reason = '') => {
+    setIsAuthenticated(false);
+    setStoredAdminToken('');
+    setPasscode('');
+    if (reason) {
+      setAuthError(reason);
+    }
+  }, []);
+
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [subs, toolSubs] = await Promise.all([
-        fetchSubscribers().catch(() => []),
-        fetchSubmissions().catch(() => [])
-      ]);
-      setSubscribers(subs || []);
-      setSubmissions(toolSubs || []);
+      const res = await fetchAdminDashboardData();
+      setSubscribers(res.subscribers || []);
+      setSubmissions(res.submissions || []);
     } catch (err) {
       console.error(err);
-      showNotification('Error loading database records.');
+      if (err?.status === 401) {
+        handleLock('Session expired. Please enter your passcode again.');
+      } else {
+        showNotification(err.message || 'Error loading database records.');
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [handleLock, showNotification]);
 
   useEffect(() => {
     if (isOpen && isAuthenticated) {
       loadData();
     }
-  }, [isOpen, isAuthenticated]);
+  }, [isOpen, isAuthenticated, loadData]);
 
-  const showNotification = (msg) => {
-    setNotification(msg);
-    setTimeout(() => setNotification(''), 3000);
-  };
-
-  // Handle Passcode Unlock
-  const handleUnlock = (e) => {
+  // Verify Passcode on Supabase Edge Function
+  const handleUnlock = async (e) => {
     e.preventDefault();
-    if (passcode.trim() === ADMIN_MASTER_PASSCODE) {
-      setIsAuthenticated(true);
-      try {
-        sessionStorage.setItem('toolmatrix_admin_auth', 'true');
-      } catch (err) {
-        console.error(err);
-      }
-      setAuthError('');
-      setPasscode('');
-      loadData();
-    } else {
-      setAuthError('Incorrect passcode. Access denied.');
-    }
-  };
+    if (!passcode.trim()) return;
 
-  // Handle Lock / Logout
-  const handleLock = () => {
-    setIsAuthenticated(false);
+    setAuthLoading(true);
+    setAuthError('');
     try {
-      sessionStorage.removeItem('toolmatrix_admin_auth');
+      await adminVerifyPasscode(passcode);
+      setIsAuthenticated(true);
+      setPasscode('');
     } catch (err) {
-      console.error(err);
+      setAuthError(err.message || 'Incorrect passcode. Access denied.');
+    } finally {
+      setAuthLoading(false);
     }
-    setPasscode('');
   };
 
   // Handle Status Update (Approve / Reject)
-  const handleUpdateStatus = async (id, status, toolItem) => {
+  const handleUpdateStatus = async (id, status) => {
     setActionLoading(id);
     try {
-      await updateSubmissionStatus(id, status);
-      setSubmissions(prev => prev.map(item => item.id === id ? { ...item, status } : item));
+      const res = await updateSubmissionStatus(id, status);
+      const updated = res.submission;
+      setSubmissions((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, ...updated, status } : item)),
+      );
       showNotification(`Submission marked as ${status.toUpperCase()}`);
-
-      // If approved and onAddTool is provided, optionally publish to active directory
-      if (status === 'approved' && onAddTool && toolItem) {
-        onAddTool({
-          id: toolItem.name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-          name: toolItem.name,
-          tagline: toolItem.tagline || 'AI tool curated via community submission.',
-          category: toolItem.category,
-          categoryName: categories.find(c => c.id === toolItem.category)?.name || 'AI App',
-          pricingType: toolItem.pricing_type,
-          startingPrice: toolItem.starting_price || 'Free',
-          freeTierDetails: toolItem.free_tier_details || 'Available',
-          rating: 5.0,
-          reviewsCount: 1,
-          badges: ['Community Approved'],
-          websiteUrl: toolItem.website_url,
-          specs: {
-            resolution: 'High Definition',
-            generationSpeed: 'Fast',
-            commercialUse: 'Subject to Terms',
-            apiAvailable: 'Yes',
-            keyFeature: toolItem.tagline,
-            pros: ['Verified by Admin', 'Active Community Tool'],
-            cons: ['Newly Listed']
-          }
-        });
+      if (onSyncDirectory) {
+        await onSyncDirectory();
       }
     } catch (err) {
       console.error(err);
-      showNotification('Failed to update status.');
+      if (err?.status === 401) {
+        handleLock('Session expired. Please re-authenticate.');
+      } else {
+        showNotification(err.message || 'Failed to update status.');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -183,17 +160,28 @@ export default function AdminModal({
 
   // Handle Delete Submission
   const handleDeleteSubmission = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this submission permanently from Supabase?')) {
+    if (
+      !window.confirm(
+        'Are you sure you want to delete this submission permanently from Supabase?',
+      )
+    ) {
       return;
     }
     setActionLoading(id);
     try {
       await deleteSubmission(id);
-      setSubmissions(prev => prev.filter(item => item.id !== id));
+      setSubmissions((prev) => prev.filter((item) => item.id !== id));
       showNotification('Submission deleted from database.');
+      if (onSyncDirectory) {
+        await onSyncDirectory();
+      }
     } catch (err) {
       console.error(err);
-      showNotification('Failed to delete submission.');
+      if (err?.status === 401) {
+        handleLock('Session expired. Please re-authenticate.');
+      } else {
+        showNotification(err.message || 'Failed to delete submission.');
+      }
     } finally {
       setActionLoading(null);
     }
@@ -207,61 +195,73 @@ export default function AdminModal({
     setActionLoading(id);
     try {
       await deleteSubscriber(id);
-      setSubscribers(prev => prev.filter(item => item.id !== id));
+      setSubscribers((prev) => prev.filter((item) => item.id !== id));
       showNotification('Subscriber removed.');
     } catch (err) {
       console.error(err);
-      showNotification('Failed to delete subscriber.');
+      if (err?.status === 401) {
+        handleLock('Session expired. Please re-authenticate.');
+      } else {
+        showNotification(err.message || 'Failed to delete subscriber.');
+      }
     } finally {
       setActionLoading(null);
     }
   };
 
-  // Export Subscribers to CSV
-  const handleExportSubscribersCsv = () => {
-    if (subscribers.length === 0) return;
-    const headers = ['ID', 'Email', 'Subscribed Date', 'Status'];
-    const rows = subscribers.map(s => [
-      `"${s.id}"`,
-      `"${s.email}"`,
-      `"${new Date(s.created_at).toISOString()}"`,
-      '"Subscribed"'
-    ]);
-    const csvContent = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+  const downloadCsv = (headers, rows, filenamePrefix) => {
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvContent = [
+      headers.join(','),
+      ...rows.map((row) => row.map(escapeCell).join(',')),
+    ].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `toolmatrix_subscribers_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute(
+      'download',
+      `${filenamePrefix}_${new Date().toISOString().slice(0, 10)}.csv`,
+    );
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Export Subscribers to CSV
+  const handleExportSubscribersCsv = () => {
+    if (subscribers.length === 0) return;
+    downloadCsv(
+      ['ID', 'Email', 'Subscribed Date', 'Status'],
+      subscribers.map((s) => [
+        s.id,
+        s.email,
+        new Date(s.created_at).toISOString(),
+        'Subscribed',
+      ]),
+      'toolmatrix_subscribers',
+    );
     showNotification('Subscribers CSV exported successfully!');
   };
 
   // Export Submissions to CSV
   const handleExportSubmissionsCsv = () => {
     if (submissions.length === 0) return;
-    const headers = ['ID', 'Name', 'Category', 'Pricing', 'Website', 'Status', 'Creator Email', 'Date'];
-    const rows = submissions.map(s => [
-      `"${s.id}"`,
-      `"${s.name}"`,
-      `"${s.category}"`,
-      `"${s.pricing_type}"`,
-      `"${s.website_url}"`,
-      `"${s.status || 'pending'}"`,
-      `"${s.creator_email || ''}"`,
-      `"${new Date(s.created_at).toISOString()}"`
-    ]);
-    const csvContent = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `toolmatrix_submissions_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(
+      ['ID', 'Name', 'Category', 'Pricing', 'Website', 'Status', 'Creator Email', 'Date'],
+      submissions.map((s) => [
+        s.id,
+        s.name,
+        s.category,
+        s.pricing_type,
+        s.website_url,
+        s.status || 'pending',
+        s.creator_email || '',
+        new Date(s.created_at).toISOString(),
+      ]),
+      'toolmatrix_submissions',
+    );
     showNotification('Submissions CSV exported successfully!');
   };
 
@@ -275,38 +275,16 @@ export default function AdminModal({
   // Fast-Add Direct Tool Submit
   const handleFastAddSubmit = async (e) => {
     e.preventDefault();
-    if (!fastAddForm.name || !fastAddForm.websiteUrl) return;
+    if (!fastAddForm.name.trim() || !fastAddForm.websiteUrl.trim()) return;
 
     setLoading(true);
     try {
       await addDirectApprovedTool(fastAddForm);
-      if (onAddTool) {
-        onAddTool({
-          id: fastAddForm.name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-          name: fastAddForm.name,
-          tagline: fastAddForm.tagline || 'AI tool published directly by ToolMatrix Admin.',
-          category: fastAddForm.category,
-          categoryName: categories.find(c => c.id === fastAddForm.category)?.name || 'AI App',
-          pricingType: fastAddForm.pricingType,
-          startingPrice: fastAddForm.startingPrice,
-          freeTierDetails: fastAddForm.freeTierDetails,
-          rating: 5.0,
-          reviewsCount: 1,
-          badges: ['Admin Verified'],
-          websiteUrl: fastAddForm.websiteUrl,
-          specs: {
-            resolution: 'Configurable',
-            generationSpeed: 'Fast',
-            commercialUse: 'Yes - Commercial',
-            apiAvailable: 'Yes',
-            keyFeature: fastAddForm.tagline,
-            pros: ['Verified by Admin', 'Production-grade AI'],
-            cons: ['Recently launched']
-          }
-        });
+      if (onSyncDirectory) {
+        await onSyncDirectory();
       }
       setFastAddSuccess(true);
-      loadData();
+      await loadData();
       setTimeout(() => {
         setFastAddSuccess(false);
         setFastAddForm({
@@ -317,12 +295,16 @@ export default function AdminModal({
           freeTierDetails: 'Free credits on signup',
           websiteUrl: 'https://',
           tagline: '',
-          creatorEmail: 'admin@toolmatrix.ai'
+          creatorEmail: 'admin@toolmatrix.ai',
         });
       }, 2500);
     } catch (err) {
       console.error(err);
-      showNotification('Direct publish failed.');
+      if (err?.status === 401) {
+        handleLock('Session expired. Please re-authenticate.');
+      } else {
+        showNotification(err.message || 'Direct publish failed.');
+      }
     } finally {
       setLoading(false);
     }
@@ -332,12 +314,12 @@ export default function AdminModal({
   const filteredSubscribers = useMemo(() => {
     if (!subscribersSearch.trim()) return subscribers;
     const q = subscribersSearch.toLowerCase();
-    return subscribers.filter(s => s.email?.toLowerCase().includes(q));
+    return subscribers.filter((s) => s.email?.toLowerCase().includes(q));
   }, [subscribers, subscribersSearch]);
 
   // Filtered Submissions
   const filteredSubmissions = useMemo(() => {
-    return submissions.filter(item => {
+    return submissions.filter((item) => {
       if (submissionFilter !== 'all' && (item.status || 'pending') !== submissionFilter) {
         return false;
       }
@@ -357,12 +339,18 @@ export default function AdminModal({
   // Analytics Computation
   const analyticsData = useMemo(() => {
     const totalCatalog = tools.length;
-    const freeTools = tools.filter(t => t.pricingType === 'Free' || t.pricingType === 'Open Source').length;
-    const freemiumTools = tools.filter(t => t.pricingType === 'Freemium').length;
-    const paidTools = tools.filter(t => t.pricingType === 'Paid').length;
+    const freeTools = tools.filter(
+      (t) => t.pricingType === 'Free' || t.pricingType === 'Open Source',
+    ).length;
+    const freemiumTools = tools.filter((t) => t.pricingType === 'Freemium').length;
+    const paidTools = tools.filter((t) => t.pricingType === 'Paid').length;
 
-    const pendingSubmissions = submissions.filter(s => (s.status || 'pending') === 'pending').length;
-    const approvedSubmissions = submissions.filter(s => s.status === 'approved').length;
+    const pendingSubmissions = submissions.filter(
+      (s) => (s.status || 'pending') === 'pending',
+    ).length;
+    const approvedSubmissions = submissions.filter(
+      (s) => s.status === 'approved',
+    ).length;
 
     return {
       totalCatalog,
@@ -373,7 +361,7 @@ export default function AdminModal({
       freemiumPct: totalCatalog > 0 ? Math.round((freemiumTools / totalCatalog) * 100) : 0,
       paidPct: totalCatalog > 0 ? Math.round((paidTools / totalCatalog) * 100) : 0,
       pendingSubmissions,
-      approvedSubmissions
+      approvedSubmissions,
     };
   }, [tools, submissions]);
 
@@ -381,7 +369,6 @@ export default function AdminModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-md overflow-y-auto">
-      
       {/* Toast Notification */}
       {notification && (
         <div className="fixed top-5 left-1/2 -translate-x-1/2 z-60 bg-slate-900 text-white px-4 py-2 rounded-xl text-xs font-semibold shadow-xl border border-slate-700 animate-in fade-in slide-in-from-top-4">
@@ -389,12 +376,8 @@ export default function AdminModal({
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* PASSCODE AUTHENTICATION GATE (When Not Authenticated) */}
-      {/* ============================================================== */}
       {!isAuthenticated ? (
         <div className="relative w-full max-w-md bg-white/95 border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-orange-950/15 overflow-hidden animate-in zoom-in-95 duration-200 text-center">
-          
           <button
             onClick={onClose}
             className="absolute top-5 right-5 p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
@@ -414,7 +397,7 @@ export default function AdminModal({
             Owner Access Only
           </h3>
           <p className="text-xs text-slate-500 max-w-xs mx-auto mb-6">
-            Enter master admin passcode to access live Supabase database, moderation controls, and directory analytics.
+            Passcode is verified server-side via Supabase Edge Functions before unlocking database operations.
           </p>
 
           {authError && (
@@ -442,7 +425,7 @@ export default function AdminModal({
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer p-1"
-                title={showPassword ? "Hide password" : "Show password"}
+                title={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -450,10 +433,11 @@ export default function AdminModal({
 
             <button
               type="submit"
-              className="w-full py-3 px-4 rounded-2xl font-bold text-white bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-105 active:scale-95 transition-all flex items-center justify-center gap-2 shadow-lg shadow-orange-500/25 cursor-pointer text-sm"
+              disabled={authLoading}
+              className="w-full py-3 px-4 rounded-2xl font-bold text-white bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-105 active:scale-95 transition-all flex items-center justify-center gap-2 shadow-lg shadow-orange-500/25 cursor-pointer text-sm disabled:opacity-70"
             >
               <Unlock className="w-4 h-4" />
-              <span>Unlock Admin Dashboard</span>
+              <span>{authLoading ? 'Verifying Passcode...' : 'Unlock Admin Dashboard'}</span>
             </button>
 
             <button
@@ -464,14 +448,9 @@ export default function AdminModal({
               Cancel & Return to Public View
             </button>
           </form>
-
         </div>
       ) : (
-        /* ============================================================== */
-        /* UNLOCKED FULL ADMIN COCKPIT & OPERATIONS DASHBOARD */
-        /* ============================================================== */
         <div className="relative w-full max-w-5xl bg-white/95 border border-slate-200/90 rounded-3xl shadow-2xl shadow-orange-950/15 overflow-hidden my-auto animate-in zoom-in-95 duration-200 flex flex-col max-h-[92vh]">
-          
           {/* Top Header */}
           <div className="p-5 sm:p-6 border-b border-slate-100 bg-gradient-to-b from-orange-50/60 to-white flex items-center justify-between sticky top-0 z-20 backdrop-blur-sm">
             <div className="flex items-center gap-3">
@@ -480,12 +459,14 @@ export default function AdminModal({
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-lg sm:text-xl font-black text-slate-900">Owner & Admin Cockpit</h3>
+                  <h3 className="text-lg sm:text-xl font-black text-slate-900">
+                    Owner & Admin Cockpit
+                  </h3>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-600 border border-orange-200">
                     Live Supabase
                   </span>
                   <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Unlocked: Master
+                    Verified Session
                   </span>
                 </div>
                 <p className="text-xs text-slate-500">
@@ -501,12 +482,14 @@ export default function AdminModal({
                 className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
                 title="Refresh Database Records"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : ''}`} />
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : ''}`}
+                />
                 <span className="hidden md:inline">Refresh</span>
               </button>
 
               <button
-                onClick={handleLock}
+                onClick={() => handleLock('')}
                 className="p-2 sm:px-3 sm:py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-rose-200"
                 title="Lock Dashboard"
               >
@@ -525,7 +508,6 @@ export default function AdminModal({
 
           {/* Top Metric Cards */}
           <div className="p-4 sm:p-6 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 border-b border-slate-100 bg-slate-50/50">
-            
             <div className="bg-white border border-slate-200/80 p-3.5 sm:p-4 rounded-2xl shadow-xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs text-slate-500 font-semibold">Total Directory</span>
@@ -542,8 +524,10 @@ export default function AdminModal({
                 <span className="text-xs text-slate-500 font-semibold">Subscribers</span>
                 <Mail className="w-4 h-4 text-amber-500" />
               </div>
-              <p className="text-xl sm:text-2xl font-black text-slate-900">{subscribers.length}</p>
-              <button 
+              <p className="text-xl sm:text-2xl font-black text-slate-900">
+                {subscribers.length}
+              </p>
+              <button
                 onClick={handleExportSubscribersCsv}
                 className="text-[10px] text-orange-600 hover:underline font-bold flex items-center gap-1 mt-0.5 cursor-pointer"
               >
@@ -556,7 +540,9 @@ export default function AdminModal({
                 <span className="text-xs text-slate-500 font-semibold">Submissions</span>
                 <FileText className="w-4 h-4 text-emerald-500" />
               </div>
-              <p className="text-xl sm:text-2xl font-black text-slate-900">{submissions.length}</p>
+              <p className="text-xl sm:text-2xl font-black text-slate-900">
+                {submissions.length}
+              </p>
               <span className="text-[10px] text-amber-600 font-bold">
                 {analyticsData.pendingSubmissions} Pending Review
               </span>
@@ -571,7 +557,7 @@ export default function AdminModal({
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 Connected
               </p>
-              <a 
+              <a
                 href="https://supabase.com/dashboard/project/aljlnisvrveuwlishgyv"
                 target="_blank"
                 rel="noreferrer"
@@ -580,7 +566,6 @@ export default function AdminModal({
                 Console <ExternalLink className="w-2.5 h-2.5" />
               </a>
             </div>
-
           </div>
 
           {/* Tab Navigation */}
@@ -639,14 +624,9 @@ export default function AdminModal({
             </button>
           </div>
 
-          {/* ============================================================== */}
-          {/* TAB 1: NEWSLETTER SUBSCRIBERS */}
-          {/* ============================================================== */}
           <div className="p-4 sm:p-6 overflow-y-auto flex-1">
             {activeTab === 'subscribers' && (
               <div className="space-y-4">
-                
-                {/* Search & Action Bar */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="relative flex-1 max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
@@ -663,7 +643,7 @@ export default function AdminModal({
                     <button
                       onClick={handleExportSubscribersCsv}
                       disabled={subscribers.length === 0}
-                      className="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:border-orange-500 hover:text-orange-600 flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+                      className="px-3 py-2 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:border-orange-500 hover:text-orange-600 flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Export CSV for Resend / Mailchimp</span>
@@ -671,7 +651,6 @@ export default function AdminModal({
                   </div>
                 </div>
 
-                {/* Subscribers Table */}
                 {filteredSubscribers.length === 0 ? (
                   <div className="py-16 text-center text-slate-400 text-xs bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
                     No subscribers found matching your query.
@@ -697,11 +676,19 @@ export default function AdminModal({
                                 className="text-slate-400 hover:text-orange-600 p-0.5 cursor-pointer"
                                 title="Copy Email"
                               >
-                                {copiedText === `sub-${s.id}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                {copiedText === `sub-${s.id}` ? (
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
                               </button>
                             </td>
                             <td className="py-3 px-4 text-slate-500">
-                              {new Date(s.created_at).toLocaleDateString()} at {new Date(s.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              {new Date(s.created_at).toLocaleDateString()} at{' '}
+                              {new Date(s.created_at).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
                             </td>
                             <td className="py-3 px-4">
                               <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
@@ -724,20 +711,14 @@ export default function AdminModal({
                     </table>
                   </div>
                 )}
-
               </div>
             )}
 
-            {/* ============================================================== */}
-            {/* TAB 2: TOOL SUBMISSIONS MODERATION */}
-            {/* ============================================================== */}
             {activeTab === 'submissions' && (
               <div className="space-y-4">
-                
-                {/* Search & Status Filter Controls */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {['all', 'pending', 'approved', 'rejected'].map(status => (
+                    {['all', 'pending', 'approved', 'rejected'].map((status) => (
                       <button
                         key={status}
                         onClick={() => setSubmissionFilter(status)}
@@ -767,7 +748,7 @@ export default function AdminModal({
                     <button
                       onClick={handleExportSubmissionsCsv}
                       disabled={submissions.length === 0}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:border-orange-500 hover:text-orange-600 flex items-center gap-1 shadow-xs transition-colors cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:border-orange-500 hover:text-orange-600 flex items-center gap-1 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                       title="Export all submissions as CSV"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -776,7 +757,6 @@ export default function AdminModal({
                   </div>
                 </div>
 
-                {/* Submissions List Cards */}
                 {filteredSubmissions.length === 0 ? (
                   <div className="py-16 text-center text-slate-400 text-xs bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
                     No tool submissions found in Supabase database.
@@ -786,52 +766,70 @@ export default function AdminModal({
                     {filteredSubmissions.map((t) => {
                       const status = t.status || 'pending';
                       return (
-                        <div 
-                          key={t.id} 
+                        <div
+                          key={t.id}
                           className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs hover:border-orange-300 transition-all"
                         >
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            
-                            {/* Tool Information */}
                             <div className="space-y-1.5">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <h4 className="font-extrabold text-slate-900 text-base">{t.name}</h4>
+                                <h4 className="font-extrabold text-slate-900 text-base">
+                                  {t.name}
+                                </h4>
                                 <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-600 border border-orange-200">
                                   {t.category}
                                 </span>
-                                <span className="text-xs text-amber-700 font-semibold">{t.pricing_type}</span>
+                                <span className="text-xs text-amber-700 font-semibold">
+                                  {t.pricing_type}
+                                </span>
                                 {t.starting_price && (
-                                  <span className="text-xs text-slate-500">• {t.starting_price}</span>
+                                  <span className="text-xs text-slate-500">
+                                    • {t.starting_price}
+                                  </span>
                                 )}
 
-                                {/* Status Badge */}
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                  status === 'approved' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
-                                  status === 'rejected' ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                                  'bg-amber-50 text-amber-700 border-amber-200'
-                                }`}>
+                                <span
+                                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                    status === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : status === 'rejected'
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                  }`}
+                                >
                                   {status.toUpperCase()}
                                 </span>
                               </div>
 
-                              <p className="text-xs text-slate-600 leading-relaxed">{t.tagline || 'No tagline specified.'}</p>
-                              
+                              <p className="text-xs text-slate-600 leading-relaxed">
+                                {t.tagline || 'No tagline specified.'}
+                              </p>
+
                               <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1 flex-wrap">
                                 {t.creator_email && (
-                                  <span>Creator: <strong className="text-slate-600">{t.creator_email}</strong></span>
+                                  <span>
+                                    Creator:{' '}
+                                    <strong className="text-slate-600">{t.creator_email}</strong>
+                                  </span>
                                 )}
                                 {t.free_tier_details && (
-                                  <span>Free tier: <strong className="text-slate-600">{t.free_tier_details}</strong></span>
+                                  <span>
+                                    Free tier:{' '}
+                                    <strong className="text-slate-600">
+                                      {t.free_tier_details}
+                                    </strong>
+                                  </span>
                                 )}
-                                <span>Submitted: {new Date(t.created_at).toLocaleDateString()}</span>
+                                <span>
+                                  Submitted: {new Date(t.created_at).toLocaleDateString()}
+                                </span>
                               </div>
                             </div>
 
-                            {/* Moderation Controls */}
                             <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
                               {status !== 'approved' && (
                                 <button
-                                  onClick={() => handleUpdateStatus(t.id, 'approved', t)}
+                                  onClick={() => handleUpdateStatus(t.id, 'approved')}
                                   disabled={actionLoading === t.id}
                                   className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer"
                                   title="Approve & Publish Tool"
@@ -843,7 +841,7 @@ export default function AdminModal({
 
                               {status !== 'rejected' && (
                                 <button
-                                  onClick={() => handleUpdateStatus(t.id, 'rejected', t)}
+                                  onClick={() => handleUpdateStatus(t.id, 'rejected')}
                                   disabled={actionLoading === t.id}
                                   className="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                                   title="Reject Submission"
@@ -872,43 +870,51 @@ export default function AdminModal({
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 )}
-
               </div>
             )}
 
-            {/* ============================================================== */}
-            {/* TAB 3: DIRECTORY ANALYTICS & MARKET BREAKDOWN */}
-            {/* ============================================================== */}
             {activeTab === 'analytics' && (
               <div className="space-y-6">
-                
-                {/* Visual Pricing Model Share */}
                 <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-5">
                   <h4 className="text-xs uppercase font-bold text-slate-500 tracking-wider mb-4 flex items-center gap-1.5">
                     <BarChart3 className="w-4 h-4 text-orange-500" />
                     <span>Pricing Model Distribution ({tools.length} Tools)</span>
                   </h4>
 
-                  {/* Multi-segment Progress Bar */}
                   <div className="h-4 w-full bg-slate-200 rounded-full overflow-hidden flex mb-3 shadow-inner">
-                    <div style={{ width: `${analyticsData.freePct}%` }} className="bg-emerald-500 h-full" title={`Free: ${analyticsData.freePct}%`} />
-                    <div style={{ width: `${analyticsData.freemiumPct}%` }} className="bg-amber-500 h-full" title={`Freemium: ${analyticsData.freemiumPct}%`} />
-                    <div style={{ width: `${analyticsData.paidPct}%` }} className="bg-purple-500 h-full" title={`Paid: ${analyticsData.paidPct}%`} />
+                    <div
+                      style={{ width: `${analyticsData.freePct}%` }}
+                      className="bg-emerald-500 h-full"
+                      title={`Free: ${analyticsData.freePct}%`}
+                    />
+                    <div
+                      style={{ width: `${analyticsData.freemiumPct}%` }}
+                      className="bg-amber-500 h-full"
+                      title={`Freemium: ${analyticsData.freemiumPct}%`}
+                    />
+                    <div
+                      style={{ width: `${analyticsData.paidPct}%` }}
+                      className="bg-purple-500 h-full"
+                      title={`Paid: ${analyticsData.paidPct}%`}
+                    />
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 text-xs pt-2">
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full bg-emerald-500 shrink-0" />
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Free / Open Source</span>
-                        <strong className="text-slate-900">{analyticsData.freeTools} tools ({analyticsData.freePct}%)</strong>
+                        <span className="text-slate-500 block text-[11px]">
+                          Free / Open Source
+                        </span>
+                        <strong className="text-slate-900">
+                          {analyticsData.freeTools} tools ({analyticsData.freePct}%)
+                        </strong>
                       </div>
                     </div>
 
@@ -916,21 +922,26 @@ export default function AdminModal({
                       <span className="w-3 h-3 rounded-full bg-amber-500 shrink-0" />
                       <div>
                         <span className="text-slate-500 block text-[11px]">Freemium</span>
-                        <strong className="text-slate-900">{analyticsData.freemiumTools} tools ({analyticsData.freemiumPct}%)</strong>
+                        <strong className="text-slate-900">
+                          {analyticsData.freemiumTools} tools ({analyticsData.freemiumPct}%)
+                        </strong>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 rounded-full bg-purple-500 shrink-0" />
                       <div>
-                        <span className="text-slate-500 block text-[11px]">Paid / Commercial</span>
-                        <strong className="text-slate-900">{analyticsData.paidTools} tools ({analyticsData.paidPct}%)</strong>
+                        <span className="text-slate-500 block text-[11px]">
+                          Paid / Commercial
+                        </span>
+                        <strong className="text-slate-900">
+                          {analyticsData.paidTools} tools ({analyticsData.paidPct}%)
+                        </strong>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Categories Catalog Share */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
                   <h4 className="text-xs uppercase font-bold text-slate-500 tracking-wider mb-4 flex items-center gap-1.5">
                     <Layers className="w-4 h-4 text-orange-500" />
@@ -938,19 +949,27 @@ export default function AdminModal({
                   </h4>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    {categories.filter(c => c.id !== 'all').map(cat => {
-                      const count = tools.filter(t => t.category === cat.id).length;
-                      return (
-                        <div key={cat.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200/80">
-                          <span className="text-slate-500 text-[11px] block truncate">{cat.name}</span>
-                          <p className="text-lg font-black text-slate-900 mt-0.5">{count} tools</p>
-                        </div>
-                      );
-                    })}
+                    {categories
+                      .filter((c) => c.id !== 'all')
+                      .map((cat) => {
+                        const count = tools.filter((t) => t.category === cat.id).length;
+                        return (
+                          <div
+                            key={cat.id}
+                            className="p-3 bg-slate-50 rounded-xl border border-slate-200/80"
+                          >
+                            <span className="text-slate-500 text-[11px] block truncate">
+                              {cat.name}
+                            </span>
+                            <p className="text-lg font-black text-slate-900 mt-0.5">
+                              {count} tools
+                            </p>
+                          </div>
+                        );
+                      })}
                   </div>
                 </div>
 
-                {/* Cloud & Developer Endpoints Links */}
                 <div className="bg-slate-50/80 border border-slate-200 rounded-2xl p-5">
                   <h4 className="text-xs uppercase font-bold text-slate-500 tracking-wider mb-3">
                     Direct Cloud Operations & API Shortcuts
@@ -987,19 +1006,18 @@ export default function AdminModal({
                     </a>
                   </div>
                 </div>
-
               </div>
             )}
 
-            {/* ============================================================== */}
-            {/* TAB 4: FAST DIRECT TOOL PUBLISHER */}
-            {/* ============================================================== */}
             {activeTab === 'fast-add' && (
               <div className="max-w-2xl mx-auto space-y-4">
                 <div className="text-center mb-4">
-                  <h4 className="text-base font-bold text-slate-900">Direct Admin Tool Publisher</h4>
+                  <h4 className="text-base font-bold text-slate-900">
+                    Direct Admin Tool Publisher
+                  </h4>
                   <p className="text-xs text-slate-500">
-                    Tools submitted here are automatically marked as <strong>Approved</strong> and published directly into the active directory & Supabase.
+                    Tools submitted here are automatically marked as <strong>Approved</strong>{' '}
+                    and persisted in Supabase so they appear for all visitors.
                   </p>
                 </div>
 
@@ -1008,44 +1026,66 @@ export default function AdminModal({
                     <div className="w-10 h-10 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto">
                       <Check className="w-5 h-5" />
                     </div>
-                    <h4 className="text-base font-bold text-slate-900">Tool Successfully Published!</h4>
+                    <h4 className="text-base font-bold text-slate-900">
+                      Tool Successfully Published!
+                    </h4>
                     <p className="text-xs text-slate-600">
-                      The AI tool has been stored in Supabase with 'approved' status and added to the live catalog.
+                      The AI tool has been stored in Supabase with approved status and added to
+                      the live directory.
                     </p>
                   </div>
                 ) : (
-                  <form onSubmit={handleFastAddSubmit} className="space-y-4 text-xs bg-slate-50/70 border border-slate-200 p-5 sm:p-6 rounded-2xl shadow-xs">
+                  <form
+                    onSubmit={handleFastAddSubmit}
+                    className="space-y-4 text-xs bg-slate-50/70 border border-slate-200 p-5 sm:p-6 rounded-2xl shadow-xs"
+                  >
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Tool Name *</label>
+                      <label className="block text-slate-700 font-semibold mb-1">
+                        Tool Name *
+                      </label>
                       <input
                         type="text"
                         required
                         placeholder="e.g. Claude 3.7 Sonnet"
                         value={fastAddForm.name}
-                        onChange={(e) => setFastAddForm({ ...fastAddForm, name: e.target.value })}
+                        onChange={(e) =>
+                          setFastAddForm({ ...fastAddForm, name: e.target.value })
+                        }
                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500"
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Category *</label>
+                        <label className="block text-slate-700 font-semibold mb-1">
+                          Category *
+                        </label>
                         <select
                           value={fastAddForm.category}
-                          onChange={(e) => setFastAddForm({ ...fastAddForm, category: e.target.value })}
+                          onChange={(e) =>
+                            setFastAddForm({ ...fastAddForm, category: e.target.value })
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-orange-500"
                         >
-                          {categories.filter(c => c.id !== 'all').map(c => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
-                          ))}
+                          {categories
+                            .filter((c) => c.id !== 'all')
+                            .map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name}
+                              </option>
+                            ))}
                         </select>
                       </div>
 
                       <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Pricing Model *</label>
+                        <label className="block text-slate-700 font-semibold mb-1">
+                          Pricing Model *
+                        </label>
                         <select
                           value={fastAddForm.pricingType}
-                          onChange={(e) => setFastAddForm({ ...fastAddForm, pricingType: e.target.value })}
+                          onChange={(e) =>
+                            setFastAddForm({ ...fastAddForm, pricingType: e.target.value })
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-orange-500"
                         >
                           <option value="Freemium">Freemium</option>
@@ -1058,47 +1098,69 @@ export default function AdminModal({
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Starting Price</label>
+                        <label className="block text-slate-700 font-semibold mb-1">
+                          Starting Price
+                        </label>
                         <input
                           type="text"
                           placeholder="e.g. $20/mo or Free"
                           value={fastAddForm.startingPrice}
-                          onChange={(e) => setFastAddForm({ ...fastAddForm, startingPrice: e.target.value })}
+                          onChange={(e) =>
+                            setFastAddForm({
+                              ...fastAddForm,
+                              startingPrice: e.target.value,
+                            })
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-slate-700 font-semibold mb-1">Free Tier Allowance</label>
+                        <label className="block text-slate-700 font-semibold mb-1">
+                          Free Tier Allowance
+                        </label>
                         <input
                           type="text"
                           placeholder="e.g. Free trial on signup"
                           value={fastAddForm.freeTierDetails}
-                          onChange={(e) => setFastAddForm({ ...fastAddForm, freeTierDetails: e.target.value })}
+                          onChange={(e) =>
+                            setFastAddForm({
+                              ...fastAddForm,
+                              freeTierDetails: e.target.value,
+                            })
+                          }
                           className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Website URL *</label>
+                      <label className="block text-slate-700 font-semibold mb-1">
+                        Website URL *
+                      </label>
                       <input
                         type="url"
                         required
                         placeholder="https://..."
                         value={fastAddForm.websiteUrl}
-                        onChange={(e) => setFastAddForm({ ...fastAddForm, websiteUrl: e.target.value })}
+                        onChange={(e) =>
+                          setFastAddForm({ ...fastAddForm, websiteUrl: e.target.value })
+                        }
                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Superpower / Tagline</label>
+                      <label className="block text-slate-700 font-semibold mb-1">
+                        Superpower / Tagline
+                      </label>
                       <textarea
                         rows="2"
                         placeholder="Key capability of this tool..."
                         value={fastAddForm.tagline}
-                        onChange={(e) => setFastAddForm({ ...fastAddForm, tagline: e.target.value })}
+                        onChange={(e) =>
+                          setFastAddForm({ ...fastAddForm, tagline: e.target.value })
+                        }
                         className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500"
                       />
                     </div>
@@ -1109,19 +1171,17 @@ export default function AdminModal({
                       className="w-full py-2.5 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-105 active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md shadow-orange-500/25"
                     >
                       <Send className="w-4 h-4" />
-                      <span>{loading ? 'Publishing...' : 'Direct Publish to Directory'}</span>
+                      <span>
+                        {loading ? 'Publishing...' : 'Direct Publish to Directory'}
+                      </span>
                     </button>
                   </form>
                 )}
-
               </div>
             )}
-
           </div>
-
         </div>
       )}
-
     </div>
   );
 }

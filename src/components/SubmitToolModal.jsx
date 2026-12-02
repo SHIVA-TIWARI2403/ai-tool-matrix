@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, PlusCircle, CheckCircle2, Send } from 'lucide-react';
+import { X, PlusCircle, CheckCircle2, Send, AlertCircle } from 'lucide-react';
 import { submitToolToDb } from '../lib/supabase';
+import { mapSubmissionToTool } from '../lib/toolMapper';
 
 export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool }) {
   const [formData, setFormData] = useState({
@@ -11,83 +12,54 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
     freeTierDetails: 'Free credits on signup',
     websiteUrl: 'https://',
     tagline: '',
-    creatorEmail: ''
+    creatorEmail: '',
   });
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name || !formData.websiteUrl) return;
+    const trimmedName = formData.name.trim();
+    const trimmedUrl = formData.websiteUrl.trim();
+    if (!trimmedName || !/^https?:\/\/.+/i.test(trimmedUrl)) {
+      setErrorMsg('Please enter a tool name and a valid http(s) website URL.');
+      return;
+    }
 
     setLoading(true);
+    setErrorMsg('');
     try {
-      // 1. Save to Supabase Database
       await submitToolToDb(formData);
 
-      // 2. Add to active UI state
-      onAddTool({
-        id: formData.name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-        name: formData.name,
-        tagline: formData.tagline || 'AI powered tool with modern automation capabilities.',
-        category: formData.category,
-        categoryName: categories.find(c => c.id === formData.category)?.name || 'AI App',
-        pricingType: formData.pricingType,
-        startingPrice: formData.startingPrice,
-        freeTierDetails: formData.freeTierDetails,
-        rating: 5.0,
-        reviewsCount: 1,
-        badges: ['New Submission'],
-        websiteUrl: formData.websiteUrl,
-        specs: {
-          resolution: 'Configurable',
-          generationSpeed: 'Fast',
-          commercialUse: 'Subject to terms',
-          apiAvailable: 'Yes',
-          keyFeature: formData.tagline,
-          pros: ['Newly submitted AI tool', 'Clean user interface'],
-          cons: ['Recently launched']
-        }
+      const previewTool = mapSubmissionToTool(formData, categories, {
+        badge: 'Pending Review',
+        source: 'local-preview',
       });
+      if (previewTool && onAddTool) {
+        onAddTool(previewTool);
+      }
 
       setSubmitted(true);
       setTimeout(() => {
         setSubmitted(false);
+        setFormData({
+          name: '',
+          category: 'text-to-video',
+          pricingType: 'Freemium',
+          startingPrice: '$10/mo',
+          freeTierDetails: 'Free credits on signup',
+          websiteUrl: 'https://',
+          tagline: '',
+          creatorEmail: '',
+        });
         onClose();
       }, 2000);
     } catch (err) {
       console.error(err);
-      // Fallback add to UI even if offline
-      onAddTool({
-        id: formData.name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-        name: formData.name,
-        tagline: formData.tagline,
-        category: formData.category,
-        categoryName: categories.find(c => c.id === formData.category)?.name || 'AI App',
-        pricingType: formData.pricingType,
-        startingPrice: formData.startingPrice,
-        freeTierDetails: formData.freeTierDetails,
-        rating: 5.0,
-        reviewsCount: 1,
-        badges: ['New Submission'],
-        websiteUrl: formData.websiteUrl,
-        specs: {
-          resolution: 'Configurable',
-          generationSpeed: 'Fast',
-          commercialUse: 'Subject to terms',
-          apiAvailable: 'Yes',
-          keyFeature: formData.tagline,
-          pros: ['Newly submitted AI tool'],
-          cons: ['Recently launched']
-        }
-      });
-      setSubmitted(true);
-      setTimeout(() => {
-        setSubmitted(false);
-        onClose();
-      }, 2000);
+      setErrorMsg(err.message || 'Could not submit tool right now. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -96,7 +68,6 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-md overflow-y-auto">
       <div className="relative w-full max-w-lg bg-white/95 border border-slate-200/90 rounded-3xl shadow-2xl shadow-orange-950/10 overflow-hidden my-auto animate-in zoom-in-95 duration-200">
-        
         {/* Header */}
         <div className="p-6 bg-gradient-to-b from-orange-50/60 to-white border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -105,7 +76,9 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
             </div>
             <div>
               <h3 className="text-lg font-bold text-slate-900">Submit an AI Tool</h3>
-              <p className="text-xs text-slate-500">Save to Supabase Database & get listed</p>
+              <p className="text-xs text-slate-500">
+                Save to Supabase Database for admin review & listing
+              </p>
             </div>
           </div>
           <button
@@ -124,11 +97,18 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
             </div>
             <h4 className="text-lg font-bold text-slate-900">Tool Saved to Database!</h4>
             <p className="text-xs text-slate-600 max-w-sm mx-auto">
-              Your tool submission has been recorded in the Supabase database and added to your view.
+              Your submission is stored in Supabase for moderation and previewed in your session. Once approved by Admin, it becomes public for everyone.
             </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+            {errorMsg && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
             <div>
               <label className="block text-slate-700 font-semibold mb-1">Tool Name *</label>
               <input
@@ -149,14 +129,20 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
                   onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-orange-500"
                 >
-                  {categories.filter(c => c.id !== 'all').map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
+                  {categories
+                    .filter((c) => c.id !== 'all')
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Pricing Model *</label>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Pricing Model *
+                </label>
                 <select
                   value={formData.pricingType}
                   onChange={(e) => setFormData({ ...formData, pricingType: e.target.value })}
@@ -172,7 +158,9 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Starting Price</label>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Starting Price
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. $10/mo or Free"
@@ -183,19 +171,25 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">Free Tier Allowance</label>
+                <label className="block text-slate-700 font-semibold mb-1">
+                  Free Tier Allowance
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. 50 free credits daily"
                   value={formData.freeTierDetails}
-                  onChange={(e) => setFormData({ ...formData, freeTierDetails: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, freeTierDetails: e.target.value })
+                  }
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">Official Website URL *</label>
+              <label className="block text-slate-700 font-semibold mb-1">
+                Official Website URL *
+              </label>
               <input
                 type="url"
                 required
@@ -207,7 +201,9 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">Creator / Contact Email</label>
+              <label className="block text-slate-700 font-semibold mb-1">
+                Creator / Contact Email
+              </label>
               <input
                 type="email"
                 placeholder="developer@yourtool.com"
@@ -218,7 +214,9 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
             </div>
 
             <div>
-              <label className="block text-slate-700 font-semibold mb-1">One-line Tagline / Superpower</label>
+              <label className="block text-slate-700 font-semibold mb-1">
+                One-line Tagline / Superpower
+              </label>
               <textarea
                 rows="2"
                 placeholder="What makes your AI tool standout?"
@@ -240,7 +238,6 @@ export default function SubmitToolModal({ isOpen, onClose, categories, onAddTool
             </div>
           </form>
         )}
-
       </div>
     </div>
   );

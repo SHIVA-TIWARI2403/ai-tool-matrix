@@ -26,6 +26,7 @@ export default function Header({
   searchQuery,
   setSearchQuery,
   favoritesCount = 0,
+  isFavoritesActive = false,
   onSelectFavorites
 }) {
   return (
@@ -94,17 +95,35 @@ export default function Header({
               </span>
             </button>
 
-            {/* My Favorites Button (If user has favorites) */}
-            {user && (
+            {/* My Favorites Button (Visible when signed in or when local bookmarks exist) */}
+            {(user || favoritesCount > 0) && (
               <button
                 onClick={onSelectFavorites}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-white border border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600 transition-all shadow-sm cursor-pointer"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all shadow-sm cursor-pointer border ${
+                  isFavoritesActive
+                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 border-orange-400 text-white shadow-orange-500/25'
+                    : 'bg-white border-slate-200 text-slate-700 hover:border-rose-400 hover:text-rose-600'
+                }`}
                 title="View your saved tools"
               >
-                <Heart className={`w-4 h-4 ${favoritesCount > 0 ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
+                <Heart
+                  className={`w-4 h-4 ${
+                    isFavoritesActive
+                      ? 'fill-white text-white'
+                      : favoritesCount > 0
+                        ? 'fill-rose-500 text-rose-500'
+                        : 'text-slate-400'
+                  }`}
+                />
                 <span className="hidden md:inline">Saved</span>
                 {favoritesCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-xs font-bold border ${
+                      isFavoritesActive
+                        ? 'bg-white/20 text-white border-white/30'
+                        : 'bg-rose-50 text-rose-600 border-rose-200'
+                    }`}
+                  >
                     {favoritesCount}
                   </span>
                 )}
