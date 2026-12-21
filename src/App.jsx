@@ -1,19 +1,20 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import CategoryNav from './components/CategoryNav';
 import FilterBar from './components/FilterBar';
 import ToolCard from './components/ToolCard';
 import CompareDrawer from './components/CompareDrawer';
-import CompareModal from './components/CompareModal';
-import ToolDetailModal from './components/ToolDetailModal';
-import SubmitToolModal from './components/SubmitToolModal';
-import AuthModal from './components/AuthModal';
-import AdminModal from './components/AdminModal';
-import ApiModal from './components/ApiModal';
 import NewsletterSection from './components/NewsletterSection';
 import FaqSection from './components/FaqSection';
 import Footer from './components/Footer';
+
+const CompareModal = lazy(() => import('./components/CompareModal'));
+const ToolDetailModal = lazy(() => import('./components/ToolDetailModal'));
+const SubmitToolModal = lazy(() => import('./components/SubmitToolModal'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const AdminModal = lazy(() => import('./components/AdminModal'));
+const ApiModal = lazy(() => import('./components/ApiModal'));
 import { categories, toolsData } from './data/toolsData';
 import {
   supabase,
@@ -455,45 +456,59 @@ export default function App() {
         onCopyShareLink={handleCopyShareLink}
       />
 
-      <CompareModal
-        isOpen={isCompareModalOpen}
-        onClose={() => setIsCompareModalOpen(false)}
-        tools={comparedTools}
-        onRemoveTool={handleRemoveComparedTool}
-        onSelectPreset={handleSelectPreset}
-        onCopyShareLink={handleCopyShareLink}
-      />
+      <Suspense fallback={null}>
+        {isCompareModalOpen && (
+          <CompareModal
+            isOpen={isCompareModalOpen}
+            onClose={() => setIsCompareModalOpen(false)}
+            tools={comparedTools}
+            onRemoveTool={handleRemoveComparedTool}
+            onSelectPreset={handleSelectPreset}
+            onCopyShareLink={handleCopyShareLink}
+          />
+        )}
 
-      <ToolDetailModal
-        isOpen={Boolean(selectedToolDetail)}
-        tool={selectedToolDetail}
-        onClose={() => setSelectedToolDetail(null)}
-        isCompared={comparedTools.some((t) => t.id === selectedToolDetail?.id)}
-        onToggleCompare={handleToggleCompare}
-      />
+        {Boolean(selectedToolDetail) && (
+          <ToolDetailModal
+            isOpen={Boolean(selectedToolDetail)}
+            tool={selectedToolDetail}
+            onClose={() => setSelectedToolDetail(null)}
+            isCompared={comparedTools.some((t) => t.id === selectedToolDetail?.id)}
+            onToggleCompare={handleToggleCompare}
+          />
+        )}
 
-      <SubmitToolModal
-        isOpen={isSubmitModalOpen}
-        onClose={() => setIsSubmitModalOpen(false)}
-        categories={categories}
-        onAddTool={handleAddTool}
-      />
+        {isSubmitModalOpen && (
+          <SubmitToolModal
+            isOpen={isSubmitModalOpen}
+            onClose={() => setIsSubmitModalOpen(false)}
+            categories={categories}
+            onAddTool={handleAddTool}
+          />
+        )}
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        user={user}
-      />
+        {isAuthModalOpen && (
+          <AuthModal
+            isOpen={isAuthModalOpen}
+            onClose={() => setIsAuthModalOpen(false)}
+            user={user}
+          />
+        )}
 
-      <AdminModal
-        isOpen={isAdminModalOpen}
-        onClose={() => setIsAdminModalOpen(false)}
-        categories={categories}
-        tools={tools}
-        onSyncDirectory={syncApprovedTools}
-      />
+        {isAdminModalOpen && (
+          <AdminModal
+            isOpen={isAdminModalOpen}
+            onClose={() => setIsAdminModalOpen(false)}
+            categories={categories}
+            tools={tools}
+            onSyncDirectory={syncApprovedTools}
+          />
+        )}
 
-      <ApiModal isOpen={isApiModalOpen} onClose={() => setIsApiModalOpen(false)} />
+        {isApiModalOpen && (
+          <ApiModal isOpen={isApiModalOpen} onClose={() => setIsApiModalOpen(false)} />
+        )}
+      </Suspense>
 
       <Footer
         categories={dynamicCategories}

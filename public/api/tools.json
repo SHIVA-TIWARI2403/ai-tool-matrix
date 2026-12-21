@@ -1,7 +1,7 @@
 {
   "success": true,
-  "total": 30,
-  "updated_at": "2026-12-02T17:45:06.628Z",
+  "total": 40,
+  "updated_at": "2026-12-21T11:53:27.924Z",
   "tools": [
     {
       "id": "runway-gen3",
@@ -272,6 +272,108 @@
         "cons": [
           "Higher starting price point",
           "Credit consumption on long videos"
+        ]
+      }
+    },
+    {
+      "id": "hedra-ai",
+      "name": "Hedra Character",
+      "tagline": "Expressive singing, talking, and emotional character animation generated from a single portrait image.",
+      "category": "image-to-video",
+      "categoryName": "Image to Video",
+      "pricingType": "Freemium",
+      "startingPrice": "$20/mo",
+      "freeTierDetails": "Free starter credits with watermarked studio previews",
+      "rating": 4.7,
+      "reviewsCount": 1950,
+      "badges": [
+        "Expressive Faces",
+        "Singing Sync"
+      ],
+      "websiteUrl": "https://www.hedra.com",
+      "specs": {
+        "resolution": "720p / 1080p",
+        "duration": "Up to 60+ seconds",
+        "generationSpeed": "Fast (~60 seconds)",
+        "commercialUse": "Yes on paid Studio plans",
+        "apiAvailable": "Yes (Hedra API)",
+        "keyFeature": "Full-emotion singing & dialogue synchronization from audio or script",
+        "pros": [
+          "Natural head tilt, blinking, and micro-expressions",
+          "Works cleanly with stylized art and real photos",
+          "Supports custom voice uploads"
+        ],
+        "cons": [
+          "Watermark on free tier",
+          "Best long-clip controls require paid plan"
+        ]
+      }
+    },
+    {
+      "id": "liveportrait",
+      "name": "LivePortrait",
+      "tagline": "Open-source portrait animation engine bringing static photos to life with precise eye and lip retargeting.",
+      "category": "image-to-video",
+      "categoryName": "Image to Video",
+      "pricingType": "Open Source",
+      "startingPrice": "100% Free Locally",
+      "freeTierDetails": "MIT Open Source weights & ComfyUI / HuggingFace Spaces support",
+      "rating": 4.8,
+      "reviewsCount": 3600,
+      "badges": [
+        "Open Source",
+        "MIT License"
+      ],
+      "websiteUrl": "https://github.com/KwaiVGI/LivePortrait",
+      "specs": {
+        "resolution": "512x512 - 1080p upscaled",
+        "duration": "Matches driving video length",
+        "generationSpeed": "Real-time on RTX GPU (~12ms/frame)",
+        "commercialUse": "Yes (MIT License)",
+        "apiAvailable": "Self-hosted / Replicate / Fal.ai",
+        "keyFeature": "Stitching & fine-grained lip/eye expression retargeting sliders",
+        "pros": [
+          "Runs offline at lightning speed on consumer GPUs",
+          "Preserves subject identity across wide angles",
+          "Works on realistic humans and anime"
+        ],
+        "cons": [
+          "Requires local GPU or cloud notebook setup",
+          "Focused strictly on faces/portraits"
+        ]
+      }
+    },
+    {
+      "id": "did-avatars",
+      "name": "D-ID Creative Reality",
+      "tagline": "AI talking presenter platform transforming static images into interactive conversational video agents.",
+      "category": "image-to-video",
+      "categoryName": "Image to Video",
+      "pricingType": "Paid",
+      "startingPrice": "$5.90/mo (Lite)",
+      "freeTierDetails": "Limited 14-day creative studio trial",
+      "rating": 4.5,
+      "reviewsCount": 4100,
+      "badges": [
+        "Streaming API",
+        "Presenters"
+      ],
+      "websiteUrl": "https://www.d-id.com",
+      "specs": {
+        "resolution": "1080p HD",
+        "duration": "Slide/script dependent",
+        "generationSpeed": "Ultra-fast (~20s)",
+        "commercialUse": "Yes on Lite plan & above",
+        "apiAvailable": "Yes (Real-time Streaming & Talks API)",
+        "keyFeature": "Interactive AI Agents with real-time WebRTC video streaming",
+        "pros": [
+          "Low entry subscription price",
+          "Supports live conversational chatbot video avatars",
+          "PowerPoint & Canva plugins"
+        ],
+        "cons": [
+          "Subtle facial stiffness on fast turns",
+          "Trial credits expire quickly"
         ]
       }
     },
@@ -639,6 +741,138 @@
       }
     },
     {
+      "id": "notebooklm",
+      "name": "Google NotebookLM",
+      "tagline": "Source-grounded AI research workspace turning PDFs, docs, and videos into study guides and Audio Overviews.",
+      "category": "productivity",
+      "categoryName": "Productivity & Search",
+      "pricingType": "Freemium",
+      "startingPrice": "Free / Google AI Plus ($4.99/mo)",
+      "freeTierDetails": "Free up to 100 notebooks (50 sources each, up to 500k words/source)",
+      "rating": 4.9,
+      "reviewsCount": 8400,
+      "badges": [
+        "Audio Overviews",
+        "Source Grounded"
+      ],
+      "websiteUrl": "https://notebooklm.google.com",
+      "specs": {
+        "contextWindow": "Up to 25M words per notebook across 50 sources",
+        "generationSpeed": "Fast inline citations + 2-3 min Audio Overviews",
+        "commercialUse": "Yes via Google Workspace & Google AI Pro",
+        "apiAvailable": "Enterprise Workspace integration",
+        "keyFeature": "Two-host AI podcast discussions & inline clickable source quotes",
+        "pros": [
+          "Zero hallucination outside your uploaded documents",
+          "Generous permanent free tier",
+          "Interactive Audio Overviews with voice Q&A"
+        ],
+        "cons": [
+          "Does not browse live web independently",
+          "Limited layout export options"
+        ]
+      }
+    },
+    {
+      "id": "notion-ai",
+      "name": "Notion AI",
+      "tagline": "Built-in workspace intelligence for summarizing meeting notes, querying team wikis, and drafting docs.",
+      "category": "productivity",
+      "categoryName": "Productivity & Search",
+      "pricingType": "Paid",
+      "startingPrice": "$20/user/mo (Business Plan)",
+      "freeTierDetails": "Limited trial responses inside Free Notion workspace",
+      "rating": 4.7,
+      "reviewsCount": 7300,
+      "badges": [
+        "Workspace Q&A",
+        "Meeting Notes"
+      ],
+      "websiteUrl": "https://www.notion.so/product/ai",
+      "specs": {
+        "contextWindow": "Workspace-wide search across Docs, Slack & Google Drive",
+        "generationSpeed": "Real-time streaming inside Notion pages",
+        "commercialUse": "Yes (Zero training data retention on Business/Enterprise)",
+        "apiAvailable": "Notion REST API + AI database autofill",
+        "keyFeature": "AI Meeting Notes, Enterprise Search & multi-model Notion Agent",
+        "pros": [
+          "Answers questions directly from internal company wikis",
+          "Auto-populates Notion database columns & summaries",
+          "Seamless in-editor workflow"
+        ],
+        "cons": [
+          "Full AI now requires Business tier ($20/user/mo)",
+          "Trial cap runs out fast on Free plan"
+        ]
+      }
+    },
+    {
+      "id": "gamma-app",
+      "name": "Gamma",
+      "tagline": "Create polished presentation decks, documents, and shareable micro-sites in seconds from a single prompt.",
+      "category": "productivity",
+      "categoryName": "Productivity & Search",
+      "pricingType": "Freemium",
+      "startingPrice": "$10-$12/mo (Plus)",
+      "freeTierDetails": "400 one-time AI credits on free signup (up to 10 cards/prompt)",
+      "rating": 4.8,
+      "reviewsCount": 6200,
+      "badges": [
+        "Slide Builder",
+        "Instant Decks"
+      ],
+      "websiteUrl": "https://gamma.app",
+      "specs": {
+        "resolution": "Responsive Web Cards, 16:9 PPTX & PDF export",
+        "generationSpeed": "Generates full 10-slide deck in ~25 seconds",
+        "commercialUse": "Yes (Branding removed on Plus & Pro)",
+        "apiAvailable": "Webhooks & workspace embeds",
+        "keyFeature": "One-click theme restyling, AI chart layouts & live web publishing",
+        "pros": [
+          "Fastest way to turn notes/PDFs into client-ready slides",
+          "Exports cleanly to PowerPoint & Google Slides",
+          "Built-in interactive embeds"
+        ],
+        "cons": [
+          "Free credits do not renew monthly",
+          "Made by Gamma badge on free exports"
+        ]
+      }
+    },
+    {
+      "id": "raycast-ai",
+      "name": "Raycast AI",
+      "tagline": "System-wide desktop launcher putting GPT, Claude, Gemini, custom quick prompts, and voice dictation a hotkey away.",
+      "category": "productivity",
+      "categoryName": "Productivity & Search",
+      "pricingType": "Paid",
+      "startingPrice": "$10/mo (Pro)",
+      "freeTierDetails": "Launcher & extensions free ($0); AI requires Pro or BYOK",
+      "rating": 4.9,
+      "reviewsCount": 4800,
+      "badges": [
+        "Hotkey Launcher",
+        "Multi-Model"
+      ],
+      "websiteUrl": "https://www.raycast.com/ai",
+      "specs": {
+        "contextWindow": "500 - 7,500 monthly AI credits across GPT, Claude & Gemini",
+        "generationSpeed": "Instant floating command bar across all apps",
+        "commercialUse": "Yes",
+        "apiAvailable": "Custom Extensions SDK (React/TypeScript) + BYOK",
+        "keyFeature": "Screen/selection Quick AI Commands & Bring Your Own API Key support",
+        "pros": [
+          "Works instantly in any app without switching browser tabs",
+          "Supports multiple frontier LLMs under one plan",
+          "Deep macOS & Windows shortcuts"
+        ],
+        "cons": [
+          "AI features locked behind Pro tier ($10/mo)",
+          "Cloud sync requires subscription"
+        ]
+      }
+    },
+    {
       "id": "harvey-ai",
       "name": "Harvey AI",
       "tagline": "The premier enterprise AI platform trusted by top global law firms for contract analysis and litigation prep.",
@@ -903,6 +1137,39 @@
       }
     },
     {
+      "id": "whisper-openai",
+      "name": "OpenAI Whisper",
+      "tagline": "Industry-standard open-source speech recognition and translation across 99 languages with high noise resilience.",
+      "category": "audio-voice",
+      "categoryName": "Voice & Music AI",
+      "pricingType": "Open Source",
+      "startingPrice": "100% Free Locally / $0.006 per min (API)",
+      "freeTierDetails": "Completely free MIT open-source weights (Large-v3 & Turbo)",
+      "rating": 4.9,
+      "reviewsCount": 11500,
+      "badges": [
+        "Open Source",
+        "99 Languages"
+      ],
+      "websiteUrl": "https://github.com/openai/whisper",
+      "specs": {
+        "languages": "99 spoken languages with automatic translation to English",
+        "latency": "Faster-than-real-time with Whisper Large-v3-Turbo",
+        "commercialUse": "Yes (MIT License)",
+        "apiAvailable": "Yes (OpenAI Audio API / Groq / Local Python)",
+        "keyFeature": "Accurate punctuation & transcription even with heavy background noise",
+        "pros": [
+          "Permissive MIT license & zero cost offline",
+          "Handles accents, technical jargon, and noise better than rivals",
+          "Runs easily via whisper.cpp on CPU/Mac"
+        ],
+        "cons": [
+          "Does not include built-in speaker diarization natively",
+          "Large models need GPU for batch speed"
+        ]
+      }
+    },
+    {
       "id": "cursor-editor",
       "name": "Cursor",
       "tagline": "The AI-native code editor (VS Code fork) empowering developers to build software at 10x speed.",
@@ -995,6 +1262,70 @@
         "cons": [
           "Token usage burns quickly on large projects",
           "Memory limited by browser tab"
+        ]
+      }
+    },
+    {
+      "id": "windsurf-editor",
+      "name": "Windsurf IDE",
+      "tagline": "Agentic AI code editor powered by Cascade flows for deep multi-file refactoring and terminal automation.",
+      "category": "coding-dev",
+      "categoryName": "Coding & Dev Agents",
+      "pricingType": "Freemium",
+      "startingPrice": "$20/mo (Pro)",
+      "freeTierDetails": "Unlimited Tab autocomplete + limited daily/weekly Cascade flows",
+      "rating": 4.8,
+      "reviewsCount": 6800,
+      "badges": [
+        "Cascade Agent",
+        "VS Code Compatible"
+      ],
+      "websiteUrl": "https://windsurf.com",
+      "specs": {
+        "baseEditor": "VS Code fork with Supercomplete & inline diff previews",
+        "modelsSupported": "Claude Sonnet, GPT-4o, Gemini Pro, SWE-1",
+        "commercialUse": "Yes",
+        "keyFeature": "Cascade agent tracks real-time terminal commands, edits & linter fixes",
+        "pros": [
+          "Generous free Tab autocomplete tier",
+          "Cascade automatically detects and repairs broken builds",
+          "Zero-config indexing on large repos"
+        ],
+        "cons": [
+          "Agent flow credits deplete faster on massive monorepos",
+          "Heavy memory usage on large workspaces"
+        ]
+      }
+    },
+    {
+      "id": "lovable-dev",
+      "name": "Lovable",
+      "tagline": "Natural language full-stack web builder generating clean React, Tailwind, and Supabase apps with GitHub sync.",
+      "category": "coding-dev",
+      "categoryName": "Coding & Dev Agents",
+      "pricingType": "Freemium",
+      "startingPrice": "$25/mo (Pro)",
+      "freeTierDetails": "Free tier with daily credits (~5 messages/day)",
+      "rating": 4.8,
+      "reviewsCount": 5900,
+      "badges": [
+        "Supabase Native",
+        "2-Way GitHub"
+      ],
+      "websiteUrl": "https://lovable.dev",
+      "specs": {
+        "runtime": "Vite + React + TypeScript + Tailwind + Supabase backend",
+        "frameworks": "React, shadcn/ui, Supabase Auth/DB/Edge Functions",
+        "commercialUse": "Yes (Full source ownership & 2-way GitHub sync)",
+        "keyFeature": "Visual point-and-click UI editing + one-click Supabase database provisioning",
+        "pros": [
+          "Writes clean, maintainable TypeScript & React you own via GitHub",
+          "Native Supabase Auth and PostgreSQL wiring",
+          "Visual element selector makes tweaks instant"
+        ],
+        "cons": [
+          "Daily credit limit on free plan is small",
+          "Primarily focused on React + Supabase stack"
         ]
       }
     }

@@ -13,7 +13,7 @@ export default function ApiModal({ isOpen, onClose }) {
     {
       method: 'GET',
       path: '/tools.json',
-      desc: 'Returns full list of 30+ AI models & tools with pricing, specs & benchmarks.',
+      desc: 'Returns full list of 40+ AI models & tools with pricing, specs & benchmarks.',
       url: `${baseUrl}/tools.json`
     },
     {

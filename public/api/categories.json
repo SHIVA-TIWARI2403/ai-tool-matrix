@@ -1,13 +1,13 @@
 {
   "success": true,
   "total": 9,
-  "updated_at": "2026-12-02T17:45:06.628Z",
+  "updated_at": "2026-12-21T11:53:27.924Z",
   "categories": [
     {
       "id": "all",
       "name": "All Tools",
       "icon": "Sparkles",
-      "count": 30
+      "count": 40
     },
     {
       "id": "text-to-video",
@@ -19,7 +19,7 @@
       "id": "image-to-video",
       "name": "Image to Video",
       "icon": "Film",
-      "count": 2
+      "count": 5
     },
     {
       "id": "text-to-image",
@@ -43,19 +43,19 @@
       "id": "audio-voice",
       "name": "Voice & Music AI",
       "icon": "Mic",
-      "count": 3
+      "count": 4
     },
     {
       "id": "coding-dev",
       "name": "Coding & Dev Agents",
       "icon": "Code2",
-      "count": 3
+      "count": 5
     },
     {
       "id": "productivity",
       "name": "Productivity & Search",
       "icon": "Zap",
-      "count": 1
+      "count": 5
     }
   ]
 }
